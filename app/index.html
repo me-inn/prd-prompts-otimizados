@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sobra</title>
+<style>
+:root{--papel:#eef1f4;--folha:#fff;--tinta:#17212b;--fraca:#566472;--linha:#d5dce3;--marca:#ffd84d;--azul:#1f4fd8}
+*{box-sizing:border-box}body{margin:0;background:var(--papel);color:var(--tinta);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1080px;margin:auto;padding:28px 20px;display:grid;grid-template-columns:1fr 360px;gap:28px;min-height:100vh}
+h1{font-size:22px;margin:0}header p{margin:2px 0 18px;color:var(--fraca)}
+.conversa{display:flex;flex-direction:column}
+#falas{flex:1;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+#falas p{margin:0;padding:10px 14px;border-radius:12px;background:var(--folha);max-width:80%}
+#falas p.eu{align-self:flex-end;background:var(--azul);color:#fff}
+.opcoes{display:flex;flex-wrap:wrap;gap:8px}
+button{font:inherit;padding:8px 14px;border:1px solid #8494a3;border-radius:8px;background:var(--folha);color:var(--tinta);cursor:pointer}
+form{display:flex;gap:8px;margin-top:18px}label{position:absolute;left:-9999px}
+input{flex:1;min-width:0;font:inherit;padding:12px 14px;border:1px solid #8494a3;border-radius:8px;background:var(--folha);color:var(--tinta)}
+form button{background:var(--tinta);color:#fff;border-color:var(--tinta)}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
+aside{background:var(--folha);border-radius:14px;padding:22px;align-self:start}
+#dia{font-size:46px;font-weight:700;line-height:1.1;margin:4px 0 8px;font-variant-numeric:tabular-nums}
+#dia span{background:linear-gradient(transparent 62%,var(--marca) 62%)}
+aside h2{font-size:16px;margin:0}aside small{color:var(--fraca);font-size:14px}
+dl{display:grid;grid-template-columns:1fr auto;gap:8px 16px;margin:18px 0;padding-top:16px;border-top:1px solid var(--linha)}
+dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}.total{font-weight:700}
+#cats div{margin-top:10px;font-size:14px;display:flex;justify-content:space-between}#cats i{display:block;height:6px;background:var(--azul);border-radius:3px}
+@media(max-width:800px){main{grid-template-columns:1fr}aside{order:-1}}
+</style></head><body><main>
+<section class="conversa"><header><h1>Sobra</h1><p>Conte o que entrou e o que saiu. Eu digo quanto dá para gastar por dia.</p></header>
+<div id="falas" role="log" aria-live="polite"></div>
+<form><label for="t">Sua mensagem</label><input id="t" autocomplete="off" placeholder="Ex.: gastei 32 no mercado"><button>Enviar</button></form></section>
+<aside><h2>Livre por dia</h2><div id="dia"><span></span></div><small id="prazo"></small>
+<dl><dt>Saldo</dt><dd id="saldo"></dd><dt>Contas até lá</dt><dd id="contas"></dd><dt>Guardado</dt><dd id="reserva"></dd><dt class="total">Livre</dt><dd class="total" id="livre"></dd></dl>
+<h2>Gastos</h2><div id="cats"></div></aside></main>
+<script src="regras.js"></script><script>
+const $=id=>document.getElementById(id),itens=[];
+const rs=v=>v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const conta=()=>Regras.calcular(itens,new Date());
+function fala(t,eu){const p=document.createElement('p');p.textContent=t;if(eu)p.className='eu';$('falas').append(p);p.scrollIntoView({block:'nearest'});}
+function opcoes(lista,acao){const d=document.createElement('div');d.className='opcoes';
+  lista.forEach(o=>{const b=document.createElement('button');b.type='button';b.textContent=o;b.onclick=()=>{limpa();fala(o,1);acao(o);$('t').focus()};d.append(b)});$('falas').append(d);}
+const limpa=()=>document.querySelectorAll('.opcoes').forEach(e=>e.remove());
+function resumo(){const r=conta();return r.livre<0?`Faltam ${rs(-r.livre)} para cobrir o que já está marcado.`:`Dá para gastar ${rs(r.porDia)} por dia nos próximos ${r.prazo} dias.`}
+function anota(i,t){itens.push(i);tela();fala(t+' '+resumo());}
+function responde(txt){const i=Regras.interpretar(txt);
+ if(i.tipo==='duvida')return fala({'sem-valor':'Não achei o valor. Quanto foi?',varios:'Vi mais de um número. Mande um lançamento por vez, com "reais" depois do valor.','sem-dia':'Em que dia esse dinheiro entra? Mande de novo com "dia" e o número.'}[i.motivo]);
+ if(i.tipo==='fora')return fala('Não indico investimento nem empréstimo. Posso mostrar quanto está livre, e a decisão fica com você.');
+ if(i.tipo==='desfazer'){const x=itens.pop();tela();return fala(x?`Apaguei o último lançamento, de ${rs(x.valor)}. ${resumo()}`:'Não há nada para apagar.')}
+ if(i.tipo==='pergunta'){const r=conta();if(!i.valor)return fala(resumo());const s=r.livre-i.valor;
+  return fala(s>=0?`Cabe. Depois de ${rs(i.valor)}, sobram ${rs(s/r.prazo)} por dia até o próximo dinheiro.`:`Não cabe sem mexer em conta ou reserva. Faltariam ${rs(-s)}.`)}
+ if(i.tipo==='gasto'){if(!i.categoria){fala(`Anoto ${rs(i.valor)} em qual categoria?`);return opcoes(Regras.CATEGORIAS,c=>anota({...i,categoria:c},`Anotei ${rs(i.valor)} em ${c}.`))}return anota(i,`Anotei ${rs(i.valor)} em ${i.categoria}.`)}
+ anota(i,{entrada:`Entraram ${rs(i.valor)}.`,previsto:`Marquei ${rs(i.valor)} para o dia ${i.dia}. Só conto no saldo quando cair.`,conta:`Separei ${rs(i.valor)} para a conta do dia ${i.dia}.`,reserva:`Guardei ${rs(i.valor)}. Não conto como livre.`}[i.tipo]);}
+function tela(){const r=conta();$('dia').firstChild.textContent=rs(r.porDia);
+ $('prazo').textContent=r.prazoPadrao?'Sem data para o próximo dinheiro, uso 30 dias.':`Até o próximo dinheiro, em ${r.prazo} dias.`;
+ for(const k of['saldo','contas','reserva','livre'])$(k).textContent=rs(r[k]);
+ const c={};itens.filter(i=>i.tipo==='gasto').forEach(i=>c[i.categoria]=(c[i.categoria]||0)+i.valor);const m=Math.max(...Object.values(c));
+ $('cats').replaceChildren(...Object.entries(c).sort((a,b)=>b[1]-a[1]).flatMap(([n,v])=>{const d=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span'),f=document.createElement('i');a.textContent=n;b.textContent=rs(v);d.append(a,b);f.style.width=100*v/m+'%';return[d,f]}));
+ if(!Object.keys(c).length){const s=document.createElement('small');s.textContent='Nenhum gasto ainda.';$('cats').append(s)}}
+document.querySelector('form').onsubmit=e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;limpa();fala(v,1);$('t').value='';responde(v)};
+tela();fala('Oi. Para começar, quanto você tem hoje? Ex.: "tenho 1500".');
+</script></body></html>
